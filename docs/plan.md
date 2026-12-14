@@ -17,3 +17,7 @@
 | Parks proximities | Sliding scale 0-5 (0=ignore parks completely 5=more important) | Weight | Yes |
 | Dining/nightlife | Sliding scale 0-5 (Counts places within a 2-mile radius) | Weight | Yes |
 | School district | Dropdown (Includes No Preference option) | Filter | Yes |
+
+## Architecture
+
+![Architecture diagram](architecture.png)
