@@ -86,3 +86,26 @@ tract_features = tract_features.merge(counts, on="geoid", how="left")
 tract_features["dining_count_2mi"] = tract_features["dining_count_2mi"].fillna(0).astype(int)
 
 print(tract_features[["park_distance_m", "dining_count_2mi"]].describe())
+
+# 14. School districts
+districts = gpd.read_file("data/raw/mde_school_districts.geojson").to_crs(epsg=26915)
+districts = districts[["sdnumber", "prefname", "geometry"]].rename(columns={
+    "sdnumber": "school_district_number",
+    "prefname": "school_district",
+})
+
+# Cut each tract into pieces where it overlaps each district
+pieces = gpd.overlay(tract_features[["geoid", "geometry"]], districts, how="intersection")
+pieces["overlap_area"] = pieces.geometry.area
+
+# Keep the biggest piece for each tract
+pieces = pieces.sort_values("overlap_area", ascending=False).drop_duplicates("geoid")
+
+tract_features = tract_features.merge(
+    pieces[["geoid", "school_district_number", "school_district"]],
+    on="geoid",
+    how="left",
+)
+
+print(tract_features["school_district"].value_counts())
+print("Tracts with no district:", tract_features["school_district"].isna().sum())
