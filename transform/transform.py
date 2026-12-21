@@ -46,3 +46,43 @@ print("Tracts with no Census match:", tract_features["tract_name"].isna().sum())
 print("CRS:", tract_features.crs)
 
 assert len(tract_features) == len(census), "Tract and Census row counts don't match"
+
+# 10. One center point per tract
+centroids = tract_features[["geoid", "geometry"]].copy()
+centroids["geometry"] = centroids.geometry.centroid
+
+# 11. Parks: distance to the nearest park
+parks = gpd.read_file("data/raw/city_parks.geojson").to_crs(epsg=26915)
+nearest = gpd.sjoin_nearest(centroids, parks[["geometry"]], distance_col="park_distance_m")
+nearest = nearest.drop_duplicates("geoid")
+tract_features = tract_features.merge(nearest[["geoid", "park_distance_m"]], on="geoid", how="left")
+
+# 12. Turn OSM places into map points
+with open("data/raw/osm_amenities.json", encoding="utf-8") as f:
+    osm = json.load(f)
+
+rows = []
+for element in osm["elements"]:
+    lat = element.get("lat") or element.get("center", {}).get("lat")
+    lon = element.get("lon") or element.get("center", {}).get("lon")
+    if lat is None or lon is None:
+        continue
+    amenity = element.get("tags", {}).get("amenity")
+    rows.append({"amenity": amenity, "lat": lat, "lon": lon})
+
+places = pd.DataFrame(rows)
+places = gpd.GeoDataFrame(
+    places,
+    geometry=gpd.points_from_xy(places["lon"], places["lat"]),
+    crs="EPSG:4326",
+).to_crs(epsg=26915)
+
+# 13. Dining: count places within 2 miles of each tract center
+circles = centroids.copy()
+circles["geometry"] = circles.geometry.buffer(3219)
+joined = gpd.sjoin(places, circles, predicate="within")
+counts = joined.groupby("geoid").size().rename("dining_count_2mi")
+tract_features = tract_features.merge(counts, on="geoid", how="left")
+tract_features["dining_count_2mi"] = tract_features["dining_count_2mi"].fillna(0).astype(int)
+
+print(tract_features[["park_distance_m", "dining_count_2mi"]].describe())
