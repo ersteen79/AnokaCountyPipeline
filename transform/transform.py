@@ -1,4 +1,5 @@
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -40,11 +41,6 @@ tracts = tracts.to_crs(epsg=26915)
 tract_features = tracts.merge(census, on="geoid", how="left")
 
 # 9. Quality checks
-print("Tracts:", len(tract_features))
-print("Duplicate GEOIDs:", tract_features["geoid"].duplicated().sum())
-print("Tracts with no Census match:", tract_features["tract_name"].isna().sum())
-print("CRS:", tract_features.crs)
-
 assert len(tract_features) == len(census), "Tract and Census row counts don't match"
 
 # 10. One center point per tract
@@ -85,8 +81,6 @@ counts = joined.groupby("geoid").size().rename("dining_count_2mi")
 tract_features = tract_features.merge(counts, on="geoid", how="left")
 tract_features["dining_count_2mi"] = tract_features["dining_count_2mi"].fillna(0).astype(int)
 
-print(tract_features[["park_distance_m", "dining_count_2mi"]].describe())
-
 # 14. School districts
 districts = gpd.read_file("data/raw/mde_school_districts.geojson").to_crs(epsg=26915)
 districts = districts[["sdnumber", "prefname", "geometry"]].rename(columns={
@@ -107,5 +101,24 @@ tract_features = tract_features.merge(
     how="left",
 )
 
-print(tract_features["school_district"].value_counts())
-print("Tracts with no district:", tract_features["school_district"].isna().sum())
+# 15. Scale features to 0-1 so they can be compared
+def min_max(series):
+    return (series - series.min()) / (series.max() - series.min())
+
+tract_features["park_score"] = 1 - min_max(tract_features["park_distance_m"])
+tract_features["dining_score"] = min_max(tract_features["dining_count_2mi"])
+
+# 16. Data quality checks
+assert tract_features["geoid"].is_unique, "Duplicate tracts"
+assert len(tract_features) == 90, "Expected 90 Anoka County tracts"
+assert (tract_features["park_distance_m"] >= 0).all(), "Negative park distance"
+assert tract_features["park_score"].between(0, 1).all(), "park_score out of range"
+assert tract_features["dining_score"].between(0, 1).all(), "dining_score out of range"
+assert tract_features["school_district"].notna().all(), "Tract missing a school district"
+assert (tract_features["median_home_value"].dropna() > 0).all(), "Impossible home value"
+
+# 17. Save the clean table
+os.makedirs("data/clean", exist_ok=True)
+output_path = "data/clean/tract_features.gpkg"
+tract_features.to_file(output_path, driver="GPKG")
+print(f"Saved {len(tract_features)} tracts to {output_path}")
