@@ -36,3 +36,11 @@ with engine.begin() as conn:
     row_count = conn.execute(text("SELECT COUNT(*) FROM tract_features")).scalar()
 
 logging.info("Loaded %s tracts into tract_features", row_count)
+
+# 4. Save a small snapshot for the deployed app
+snapshot = tracts.copy()
+snapshot["geometry"] = snapshot.geometry.simplify(10)
+snapshot = snapshot.to_crs(epsg=4326)
+os.makedirs("data/snapshot", exist_ok=True)
+snapshot.to_file("data/snapshot/tract_features.geojson", driver="GeoJSON")
+logging.info("Saved snapshot to data/snapshot/tract_features.geojson")

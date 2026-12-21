@@ -1,35 +1,35 @@
+import os
+
 import folium
 import geopandas as gpd
 import pandas as pd
 import streamlit as st
+from dotenv import load_dotenv
 from streamlit_folium import st_folium
 
-from scoring import get_engine, load_tracts, recommend
+from scoring import get_engine, recommend
 
 st.set_page_config(page_title="Anoka County Neighborhood Finder", layout="wide")
 
 
 @st.cache_data
-def get_tracts():
-    return load_tracts(get_engine())
-
-
-@st.cache_data
-def get_shapes():
-    shapes = gpd.read_postgis(
-        "SELECT geoid, geometry FROM tract_features",
-        get_engine(),
-        geom_col="geometry",
-    )
-    return shapes.to_crs(epsg=4326)
+def get_data():
+    load_dotenv()
+    if os.getenv("USE_SNAPSHOT") or not os.getenv("DB_HOST"):
+        shapes = gpd.read_file("data/snapshot/tract_features.geojson")
+    else:
+        shapes = gpd.read_postgis(
+            "SELECT * FROM tract_features", get_engine(), geom_col="geometry"
+        ).to_crs(epsg=4326)
+    tracts = pd.DataFrame(shapes.drop(columns="geometry"))
+    return tracts, shapes[["geoid", "geometry"]]
 
 
 def money(value):
     return "No data" if pd.isna(value) else f"${value:,.0f}"
 
 
-tracts = get_tracts()
-shapes = get_shapes()
+tracts, shapes = get_data()
 
 st.title("Anoka County Neighborhood Finder")
 st.write("Find Anoka County, MN neighborhoods (census tracts) that fit your budget and lifestyle.")
