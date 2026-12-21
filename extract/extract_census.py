@@ -14,3 +14,10 @@ params = {
 }
 response = requests.get(url, params=params)
 print(response.status_code)
+
+os.makedirs("data/raw", exist_ok=True)
+
+with open("data/raw/census_data.json", "w") as f:
+    f.write(response.text)
+
+print("Census data saved to data/raw/census_data.json")
